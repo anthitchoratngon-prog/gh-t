@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KURONAMI 2.0 GHOST // 3D AAA VIEWER</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Import Map cho Three.js ES Modules qua CDN -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            overflow: hidden;
+            background: radial-gradient(circle at 48% 42%, #13233b 0%, #09111f 55%, #04070e 100%);
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+        }
+        .font-display {
+            font-family: 'Rajdhani', sans-serif;
+            letter-spacing: 0.08em;
+        }
+        .glass-panel {
+            background: rgba(8, 15, 28, 0.56);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        input[type="range"].kuro-slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"].kuro-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 13px;
+            height: 13px;
+            border-radius: 2px;
+            transform: rotate(45deg);
+            background: #38bdf8;
+            border: 2px solid #f0f9ff;
+            cursor: pointer;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.95);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"].kuro-slider::-webkit-slider-thumb:hover {
+            transform: rotate(45deg) scale(1.22);
+        }
+        .toggle-btn {
+            transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .toggle-btn.active {
+            background: rgba(56, 189, 248, 0.2);
+            border-color: rgba(56, 189, 248, 0.8);
+            color: #f0f9ff;
+            box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+        }
+        .swatch {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .swatch:hover {
+            transform: scale(1.12);
+        }
+        .swatch.active {
+            box-shadow: 0 0 0 2px #09111f, 0 0 0 4px #ffffff;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Viewport Container -->
+    <div id="canvas-container" class="fixed inset-0 w-full h-full"></div>
+
+    <!-- Top-Left Title Badge -->
+    <div class="fixed top-4 left-4 sm:top-6 sm:left-6 z-20 pointer-events-none">
+        <div class="glass-panel rounded-xl px-4 py-2.5 sm:px-5 sm:py-3.5 border-l-4 border-l-sky-400">
+            <div class="flex items-center gap-2.5">
+                <span class="inline-block w-2.5 h-2.5 bg-sky-400 rotate-45 shadow-[0_0_12px_#38bdf8] animate-pulse"></span>
+                <h1 class="font-display text-lg sm:text-2xl font-bold tracking-widest text-white leading-none">
+                    KURONAMI 2.0 GHOST <span class="text-sky-400 font-semibold">// 3D</span>
+                </h1>
+            </div>
+            <p class="text-[10px] sm:text-xs text-slate-300/80 mt-1.5 tracking-wide">
+                RoomEnvironment PBR • UnrealBloomPass • Thủ công độ chi tiết cao
+            </p>
+        </div>
+    </div>
+
+    <!-- Mobile Toggle Button -->
+    <button id="mobile-panel-toggle" class="sm:hidden fixed top-4 right-4 z-30 glass-panel rounded-xl p-2.5 text-sky-300 hover:text-white active:scale-95 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+    </button>
+
+    <!-- Right Control Panel -->
+    <aside id="control-panel" class="fixed top-16 right-4 sm:top-6 sm:right-6 z-20 w-72 sm:w-80 glass-panel rounded-2xl p-4 sm:p-5 space-y-3.5 transition-all duration-300 opacity-0 pointer-events-none sm:opacity-100 sm:pointer-events-auto">
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-2">
+            <span class="font-display text-sm font-bold uppercase tracking-widest text-sky-300">Bảng Điều Khiển</span>
+            <span id="fps-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900/80 text-sky-400 border border-sky-500/30">60 FPS</span>
+        </div>
+
+        <!-- Exploded View Slider -->
+        <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+                <label for="explode-slider" class="font-medium text-slate-200">Tách chi tiết (Exploded)</label>
+                <span id="explode-val" class="font-mono text-sky-300 font-semibold">0%</span>
+            </div>
+            <input id="explode-slider" type="range" min="0" max="100" value="0" class="kuro-slider">
+        </div>
+
+        <!-- Bloom Intensity Slider -->
+        <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+                <label for="bloom-slider" class="font-medium text-slate-200">Cường độ phát sáng (Bloom)</label>
+                <span id="bloom-val" class="font-mono text-sky-300 font-semibold">0.85</span>
+            </div>
+            <input id="bloom-slider" type="range" min="0" max="200" value="85" class="kuro-slider">
+        </div>
+
+        <!-- Toggle Grid -->
+        <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <button id="btn-autorotate" class="toggle-btn active rounded-xl border border-slate-600/60 bg-slate-800/40 px-2.5 py-2 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                Tự xoay
+            </button>
+            <button id="btn-rain" class="toggle-btn active rounded-xl border border-slate-600/60 bg-slate-800/40 px-2.5 py-2 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                </svg>
+                Mưa rơi
+            </button>
+            <button id="btn-wireframe" class="toggle-btn rounded-xl border border-slate-600/60 bg-slate-800/40 px-2.5 py-2 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM4 12h16M12 4v16" />
+                </svg>
+                Chế độ lưới
+            </button>
+            <button id="btn-reset" class="rounded-xl border border-slate-600/60 bg-slate-800/40 hover:bg-slate-700/60 hover:border-sky-400/60 px-2.5 py-2 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                Đặt lại góc
+            </button>
+        </div>
+
+        <!-- Variants -->
+        <div class="space-y-2 pt-2 border-t border-slate-700/60">
+            <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-slate-200">Biến thể màu (Variants)</span>
+                <span id="variant-name" class="text-[11px] text-sky-300 font-medium">Xanh Kuronami</span>
+            </div>
+            <div class="flex items-center justify-between px-1">
+                <button data-variant="kuronami" title="Xanh Kuronami" class="swatch active w-8 h-8 rounded-full bg-gradient-to-br from-sky-300 via-slate-700 to-slate-950 border border-sky-400/70"></button>
+                <button data-variant="crimson" title="Đỏ Huyết" class="swatch w-8 h-8 rounded-full bg-gradient-to-br from-rose-400 via-red-900 to-zinc-950 border border-rose-500/70"></button>
+                <button data-variant="violet" title="Tím Bóng Đêm" class="swatch w-8 h-8 rounded-full bg-gradient-to-br from-fuchsia-400 via-purple-900 to-slate-950 border border-fuchsia-500/70"></button>
+                <button data-variant="whitegold" title="Trắng Bạch Kim" class="swatch w-8 h-8 rounded-full bg-gradient-to-br from-amber-200 via-slate-100 to-slate-400 border border-amber-300/80"></button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Bottom Hint -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none w-max max-w-[92vw]">
+        <div class="glass-panel rounded-full px-4 py-1.5 text-[11px] sm:text-xs text-slate-300/90 flex items-center gap-2 tracking-wide">
+            <span class="w-1.5 h-1.5 bg-sky-400 rotate-45 shadow-[0_0_8px_#38bdf8]"></span>
+            <span>Kéo chuột xoay 360° • Cuộn phóng to/thu nhỏ • Chuột phải di chuyển</span>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        /* =========================================================================
+           1. KHỞI TẠO RENDERER, SCENE, CAMERA, ROOM ENVIRONMENT & BLOOM
+           ========================================================================= */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x070f1d, 0.036);
+
+        const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
+        const defaultCamPos = new THREE.Vector3(-0.3, 0.55, 11.8);
+        const defaultTarget = new THREE.Vector3(-0.4, -0.22, 0);
+        camera.position.copy(defaultCamPos);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.18;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        container.appendChild(renderer.domElement);
+
+        // RoomEnvironment cho phản chiếu kim loại PBR cực thực
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+        // Post-processing: EffectComposer + UnrealBloomPass
+        const composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            0.85,  // strength
+            0.42,  // radius
+            0.22   // threshold
+        );
+        composer.addPass(bloomPass);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.055;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.9;
+        controls.minDistance = 4.0;
+        controls.maxDistance = 22;
+        controls.target.copy(defaultTarget);
+
+        /* =========================================================================
+           2. ÁNH SÁNG KEY / FILL / RIM CHUẨN STUDIO
+           ========================================================================= */
+        const hemiLight = new THREE.HemisphereLight(0xbbe1ff, 0x0b1526, 0.7);
+        scene.add(hemiLight);
+
+        const keyLight = new THREE.DirectionalLight(0xf8fbff, 2.4);
+        keyLight.position.set(7, 10, 9);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(2048, 2048);
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
+        fillLight.position.set(-9, 1, 6);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.DirectionalLight(0xe0f2fe, 2.2);
+        rimLight.position.set(-1, 6, -10);
+        scene.add(rimLight);
+
+        const glowFront = new THREE.PointLight(0x0ea5e9, 2.6, 5.5);
+        glowFront.position.set(-3.8, 0.88, 0.65);
+        scene.add(glowFront);
+
+        const glowRear = new THREE.PointLight(0x0ea5e9, 2.2, 5.5);
+        glowRear.position.set(1.9, 0.86, 0.65);
+        scene.add(glowRear);
+
+        /* =========================================================================
+           3. PROCEDURAL CANVAS TEXTURES (XƯỚC KIM LOẠI, ĐỘ NHÁM, VẢI, CHỮ 夜潮)
+           ========================================================================= */
+        function createBrushedMetalMaps() {
+            const w = 512, h = 512;
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = w; bumpCanvas.height = h;
+            const bCtx = bumpCanvas.getContext('2d');
+
+            const roughCanvas = document.createElement('canvas');
+            roughCanvas.width = w; roughCanvas.height = h;
+            const rCtx = roughCanvas.getContext('2d');
+
+            bCtx.fillStyle = '#808080';
+            bCtx.fillRect(0, 0, w, h);
+            rCtx.fillStyle = '#686868';
+            rCtx.fillRect(0, 0, w, h);
+
+            // Vẽ các đường xước ngang tinh tế (brushed gunmetal)
+            for (let i = 0; i < 2400; i++) {
+                const y = Math.random() * h;
+                const x = Math.random() * w;
+                const len = 30 + Math.random() * 140;
+                const alpha = 0.04 + Math.random() * 0.1;
+                const shade = Math.random() > 0.5 ? 255 : 0;
+
+                bCtx.strokeStyle = `rgba(${shade},${shade},${shade},${alpha})`;
+                bCtx.lineWidth = 0.6 + Math.random() * 1.1;
+                bCtx.beginPath();
+                bCtx.moveTo(x, y);
+                bCtx.lineTo(x + len, y + (Math.random() - 0.5) * 1.2);
+                bCtx.stroke();
+
+                rCtx.strokeStyle = `rgba(${shade},${shade},${shade},${alpha * 1.3})`;
+                rCtx.lineWidth = 1;
+                rCtx.beginPath();
+                rCtx.moveTo(x, y);
+                rCtx.lineTo(x + len, y);
+                rCtx.stroke();
+            }
+
+            const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+            bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+            bumpMap.repeat.set(2, 2);
+
+            const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+            roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+            roughnessMap.repeat.set(2, 2);
+
+            return { bumpMap, roughnessMap };
+        }
+
+        function createClothMap() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#7c7c7c';
+            ctx.fillRect(0, 0, 256, 256);
+            for (let y = 0; y < 256; y += 8) {
+                for (let x = 0; x < 256; x += 8) {
+                    const odd = ((x + y) / 8) % 2 === 0;
+                    ctx.fillStyle = odd ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.22)';
+                    ctx.fillRect(x, y, 7, 7);
+                }
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(2, 1);
+            return tex;
+        }
+
+        function createGlyphTexture(hexColor = '#38bdf8') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 192;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.font = 'bold 108px "Noto Serif JP", "Yu Mincho", serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            ctx.shadowColor = hexColor;
+            ctx.shadowBlur = 24;
+            ctx.fillStyle = hexColor;
+            ctx.fillText('夜 潮', canvas.width / 2, canvas.height / 2);
+
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillText('夜 潮', canvas.width / 2, canvas.height / 2);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        const metalMaps = createBrushedMetalMaps();
+        const clothBump = createClothMap();
+
+        /* =========================================================================
+           4. BẢNG VẬT LIỆU PBR (GUNMETAL LÌ, CHROME BÓNG, NEON BLOOM)
+           ========================================================================= */
+        const materials = {
+            darkTitan: new THREE.MeshStandardMaterial({
+                color: 0x262f40,
+                metalness: 0.82,
+                roughness: 0.36,
+                bumpMap: metalMaps.bumpMap,
+                bumpScale: 0.015,
+                roughnessMap: metalMaps.roughnessMap
+            }),
+            slateChassis: new THREE.MeshStandardMaterial({
+                color: 0x1d2534,
+                metalness: 0.72,
+                roughness: 0.44,
+                bumpMap: metalMaps.bumpMap,
+                bumpScale: 0.012,
+                roughnessMap: metalMaps.roughnessMap
+            }),
+            chrome: new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                metalness: 0.98,
+                roughness: 0.14
+            }),
+            energy: new THREE.MeshStandardMaterial({
+                color: 0x7dd3fc,
+                emissive: 0x0ea5e9,
+                emissiveIntensity: 3.2,
+                metalness: 0.1,
+                roughness: 0.1
+            }),
+            clothWrap: new THREE.MeshStandardMaterial({
+                color: 0x5c2f36,
+                metalness: 0.04,
+                roughness: 0.9,
+                bumpMap: clothBump,
+                bumpScale: 0.035
+            }),
+            ribbon: new THREE.MeshStandardMaterial({
+                color: 0x6b2832,
+                metalness: 0.05,
+                roughness: 0.86,
+                bumpMap: clothBump,
+                bumpScale: 0.02
+            })
+        };
+
+        const glyphMat = new THREE.MeshBasicMaterial({
+            map: createGlyphTexture('#38bdf8'),
+            transparent: true,
+            opacity: 1.0,
+            depthWrite: false
+        });
+
+        /* =========================================================================
+           5. XÂY DỰNG KHẨU KURONAMI 2.0 GHOST (BÁM SÁT TỶ LỆ ẢNH THAM CHIẾU)
+           ========================================================================= */
+        const gunRoot = new THREE.Group();
+        scene.add(gunRoot);
+
+        const parts = {
+            suppressor: new THREE.Group(),
+            slide: new THREE.Group(),
+            energyCore: new THREE.Group(),
+            chassis: new THREE.Group(),
+            glyph: new THREE.Group(),
+            fin: new THREE.Group(),
+            trigger: new THREE.Group(),
+            grip: new THREE.Group(),
+            gripWrap: new THREE.Group(),
+            pommel: new THREE.Group()
+        };
+        Object.values(parts).forEach(g => gunRoot.add(g));
+
+        // Hàm tạo ExtrudeGeometry sắc cạnh
+        function makeExtrude(pts, depth, bevel = 0.03, mat = materials.darkTitan) {
+            const shape = new THREE.Shape();
+            shape.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+            shape.closePath();
+
+            const geo = new THREE.ExtrudeGeometry(shape, {
+                depth,
+                bevelEnabled: bevel > 0,
+                bevelSegments: 2,
+                steps: 1,
+                bevelSize: bevel,
+                bevelThickness: bevel
+            });
+            geo.translate(0, 0, -depth / 2);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return mesh;
+        }
+
+        /* -------------------------------------------------------------------------
+           1. NÒNG GIẢM THANH (SUPPRESSOR) — Mũi katana vểnh + Ốp chéo chrome
+           ------------------------------------------------------------------------- */
+        const supBody = makeExtrude([
+            [-5.25, 0.56], [-2.10, 0.56], [-2.05, 1.12],
+            [-4.65, 1.12], [-5.38, 1.32], [-5.08, 0.90]
+        ], 0.36, 0.038, materials.darkTitan);
+        parts.suppressor.add(supBody);
+
+        // Viền chrome mũi katana vát cong sắc bén chạy dọc sống lưng giảm thanh
+        const supKatanaShape = new THREE.Shape();
+        supKatanaShape.moveTo(-5.42, 1.34);
+        supKatanaShape.quadraticCurveTo(-5.05, 1.14, -4.60, 1.13);
+        supKatanaShape.lineTo(-1.58, 1.13);
+        supKatanaShape.lineTo(-1.68, 1.05);
+        supKatanaShape.lineTo(-4.60, 1.05);
+        supKatanaShape.quadraticCurveTo(-4.95, 1.05, -5.28, 1.22);
+        supKatanaShape.closePath();
+
+        const supKatanaGeo = new THREE.ExtrudeGeometry(supKatanaShape, {
+            depth: 0.24, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.018, bevelThickness: 0.018
+        });
+        supKatanaGeo.translate(0, 0, -0.12);
+        parts.suppressor.add(new THREE.Mesh(supKatanaGeo, materials.chrome));
+
+        // Ốp chéo chrome bóng ôm lấy chân giảm thanh
+        const supDiagonalCollar = makeExtrude([
+            [-2.95, 0.52], [-2.12, 0.52], [-1.52, 1.14],
+            [-1.92, 1.14], [-2.52, 0.68]
+        ], 0.44, 0.025, materials.chrome);
+        parts.suppressor.add(supDiagonalCollar);
+
+        // Cổ nối nòng súng tròn bên trong
+        const barrelCore = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.85, 16), materials.chrome);
+        barrelCore.rotation.z = Math.PI / 2;
+        barrelCore.position.set(-1.68, 0.85, 0);
+        parts.suppressor.add(barrelCore);
+
+        // Dải năng lượng cyan neon bên trong rãnh khoét giảm thanh
+        const supGlow = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.13, 0.46), materials.energy);
+        supGlow.position.set(-3.72, 0.85, 0);
+        parts.energyCore.add(supGlow);
+
+        /* -------------------------------------------------------------------------
+           2. THÂN TRƯỢT TRÊN (UPPER SLIDE) — Rãnh sáng & 3 viên kim cương ◇◇◇
+           ------------------------------------------------------------------------- */
+        const slideBody = makeExtrude([
+            [-1.50, 0.54], [3.95, 0.54], [3.70, 1.18],
+            [3.35, 1.28], [-1.46, 1.28]
+        ], 0.52, 0.045, materials.darkTitan);
+        parts.slide.add(slideBody);
+
+        // Viền trên vát sắc màu bạc chrome
+        const slideTopChrome = makeExtrude([
+            [-1.44, 1.28], [-0.45, 1.28], [-0.20, 1.38],
+            [1.65, 1.38], [1.85, 1.28], [3.55, 1.28],
+            [3.78, 1.39], [3.42, 1.22], [-1.44, 1.22]
+        ], 0.30, 0.022, materials.chrome);
+        parts.slide.add(slideTopChrome);
+
+        // Khe sáng xanh mảnh trên đỉnh slide
+        const topGlowLine = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.055, 0.18), materials.energy);
+        topGlowLine.position.set(0.75, 1.26, 0);
+        parts.energyCore.add(topGlowLine);
+
+        // Rãnh sáng cyan chạy dài ngang 2 bên hông thân trượt
+        const sideGlowLine = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.055, 0.63), materials.energy);
+        sideGlowLine.position.set(1.05, 0.89, 0);
+        parts.energyCore.add(sideGlowLine);
+
+        // 3 viên kim cương (◇◇◇) phát sáng xanh được bao quanh bởi viền chrome mảnh
+        const diamondGeo = new THREE.OctahedronGeometry(0.115, 0);
+        diamondGeo.scale(1.0, 1.0, 0.45);
+        const bezelGeo = new THREE.OctahedronGeometry(0.15, 0);
+        bezelGeo.scale(1.0, 1.0, 0.36);
+
+        [2.30, 2.66, 3.02].forEach(xPos => {
+            [-0.29, 0.29].forEach(zPos => {
+                const bezel = new THREE.Mesh(bezelGeo, materials.chrome);
+                bezel.position.set(xPos, 0.89, zPos);
+                parts.slide.add(bezel);
+
+                const gem = new THREE.Mesh(diamondGeo, materials.energy);
+                gem.position.set(xPos, 0.89, zPos * 1.08);
+                parts.energyCore.add(gem);
+            });
+        });
+
+        /* -------------------------------------------------------------------------
+           3. KHUNG THÂN DƯỚI (LOWER CHASSIS), DÂY ĐỎ, CHỮ 夜潮, VÂY DƯỚI, CÒ SÚNG
+           ------------------------------------------------------------------------- */
+        const lowerChassis = makeExtrude([
+            [-1.68, 0.54], [3.62, 0.54], [3.26, 0.20],
+            [2.15, 0.20], [1.75, 0.14], [1.22, 0.14],
+            [0.86, -0.22], [-0.44, -0.22], [-0.82, 0.24], [-1.68, 0.24]
+        ], 0.42, 0.036, materials.slateChassis);
+        parts.chassis.add(lowerChassis);
+
+        // Dây ruy-băng đỏ thẫm thắt nút ôm ngang khung thân súng (trước chữ 夜潮)
+        function createCrimsonTie(zDir) {
+            const g = new THREE.Group();
+            const wrapBand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.05), materials.ribbon);
+            wrapBand.position.set(0.32, 0.36, zDir * 0.26);
+            g.add(wrapBand);
+
+            const knot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), materials.ribbon);
+            knot.scale.set(1.25, 0.85, 0.65);
+            knot.position.set(0.32, 0.28, zDir * 0.285);
+            g.add(knot);
+
+            const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.42, 0.025), materials.ribbon);
+            tail1.position.set(0.24, 0.09, zDir * 0.29);
+            tail1.rotation.z = -0.34;
+            g.add(tail1);
+
+            const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.36, 0.025), materials.ribbon);
+            tail2.position.set(0.41, 0.11, zDir * 0.29);
+            tail2.rotation.z = 0.28;
+            g.add(tail2);
+            return g;
+        }
+        parts.chassis.add(createCrimsonTie(1));
+        parts.chassis.add(createCrimsonTie(-1));
+
+        // Chữ Hán/Nhật phát sáng cyan "夜潮" gắn sát mặt hông thân súng
+        const glyphGeo = new THREE.PlaneGeometry(0.84, 0.31);
+        const glyphR = new THREE.Mesh(glyphGeo, glyphMat);
+        glyphR.position.set(1.25, 0.28, 0.258);
+        parts.glyph.add(glyphR);
+
+        const glyphL = new THREE.Mesh(glyphGeo, glyphMat);
+        glyphL.position.set(1.25, 0.28, -0.258);
+        glyphL.rotation.y = Math.PI;
+        parts.glyph.add(glyphL);
+
+        // Lưỡi vây/ngạnh nhọn dài màu bạc chrome dưới bụng súng
+        const finBody = makeExtrude([
+            [-1.38, -0.45], [1.18, -0.82], [0.46, -0.22], [-0.25, -0.22]
+        ], 0.15, 0.032, materials.darkTitan);
+        parts.fin.add(finBody);
+
+        const finChromeEdge = makeExtrude([
+            [-1.44, -0.45], [1.26, -0.85], [0.58, -0.34], [-0.15, -0.34]
+        ], 0.055, 0.015, materials.chrome);
+        parts.fin.add(finChromeEdge);
+
+        // Cò súng tam giác góc cạnh màu bạc
+        const triggerMesh = makeExtrude([
+            [1.64, 0.16], [1.84, 0.16], [1.74, -0.22], [1.56, -0.20]
+        ], 0.13, 0.016, materials.chrome);
+        parts.trigger.add(triggerMesh);
+
+        /* -------------------------------------------------------------------------
+           4. TAY CẦM (GRIP), DÂY QUẤN TSUKA-ITO & CHÓP ĐÁY HAI CÁNH (POMMEL)
+           ------------------------------------------------------------------------- */
+        const gripBody = makeExtrude([
+            [1.96, 0.24], [3.26, 0.24], [3.88, -1.55], [2.76, -1.78]
+        ], 0.40, 0.036, materials.slateChassis);
+        parts.grip.add(gripBody);
+
+        // Nẹp viền trước & viền sau màu bạc chrome sắc sảo
+        const gripBackChrome = makeExtrude([
+            [3.04, 0.35], [3.52, 0.24], [4.12, -1.52],
+            [3.86, -1.60], [3.24, 0.10], [2.80, 0.18]
+        ], 0.46, 0.025, materials.chrome);
+        parts.grip.add(gripBackChrome);
+
+        // Lõi năng lượng xanh hình kim cương ẩn sau lớp dây quấn
+        const gripCoreGlow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.56, 0.48), materials.energy);
+        gripCoreGlow.position.set(3.29, -0.68, 0);
+        gripCoreGlow.rotation.z = 0.34;
+        parts.energyCore.add(gripCoreGlow);
+
+        // Dây vải đỏ thẫm quấn kiểu chuôi kiếm Nhật (tsuka-ito) xếp chéo từng lớp
+        for (let i = 0; i < 7; i++) {
+            const t = i / 6;
+            const wx = 3.06 + t * 0.44;
+            const wy = -0.10 - t * 1.18;
+
+            const wrapA = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.125, 0.54), materials.clothWrap);
+            wrapA.position.set(wx, wy, 0);
+            wrapA.rotation.z = 0.34 + 0.20;
+            wrapA.castShadow = true;
+            parts.gripWrap.add(wrapA);
+
+            const wrapB = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.125, 0.54), materials.clothWrap);
+            wrapB.position.set(wx, wy - 0.02, 0);
+            wrapB.rotation.z = 0.34 - 0.20;
+            wrapB.castShadow = true;
+            parts.gripWrap.add(wrapB);
+        }
+
+        // Chóp nhọn đáy tay cầm (pommel spike) vươn cánh cả phía trước và phía sau
+        const pommel = makeExtrude([
+            [2.42, -2.10], [3.55, -1.78], [4.28, -1.96],
+            [3.90, -1.52], [3.16, -1.58]
+        ], 0.30, 0.03, materials.chrome);
+        parts.pommel.add(pommel);
+
+        gunRoot.position.set(0.35, 0.26, 0);
+
+        /* =========================================================================
+           6. HIỆU ỨNG MƯA RƠI XIÊN (FALLING RAIN STREAKS - LINE SEGMENTS)
+           ========================================================================= */
+        const rainCount = 420;
+        const rainPositions = new Float32Array(rainCount * 6); // 2 đỉnh/tia mưa
+        const rainSpeeds = new Float32Array(rainCount);
+
+        for (let i = 0; i < rainCount; i++) {
+            const x = (Math.random() - 0.5) * 32;
+            const y = (Math.random() - 0.5) * 20;
+            const z = (Math.random() - 0.5) * 22;
+            const len = 0.55 + Math.random() * 0.65;
+            rainPositions[i * 6] = x;
+            rainPositions[i * 6 + 1] = y;
+            rainPositions[i * 6 + 2] = z;
+            rainPositions[i * 6 + 3] = x + len * 0.22;
+            rainPositions[i * 6 + 4] = y - len;
+            rainPositions[i * 6 + 5] = z;
+            rainSpeeds[i] = 0.24 + Math.random() * 0.26;
+        }
+        const rainGeo = new THREE.BufferGeometry();
+        rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+        const rainMat = new THREE.LineBasicMaterial({
+            color: 0x7dd3fc,
+            transparent: true,
+            opacity: 0.26,
+            blending: THREE.AdditiveBlending
+        });
+        const rainStreaks = new THREE.LineSegments(rainGeo, rainMat);
+        scene.add(rainStreaks);
+
+        /* =========================================================================
+           7. BIẾN THỂ MÀU (VARIANTS) & TƯƠNG TÁC UI
+           ========================================================================= */
+        const variants = {
+            kuronami: {
+                name: 'Xanh Kuronami', darkTitan: 0x262f40, slateChassis: 0x1d2534,
+                chrome: 0xe2e8f0, energy: 0x7dd3fc, emissive: 0x0ea5e9,
+                cloth: 0x5c2f36, ribbon: 0x6b2832, glyph: '#38bdf8', rain: 0x7dd3fc
+            },
+            crimson: {
+                name: 'Đỏ Huyết', darkTitan: 0x24171a, slateChassis: 0x181012,
+                chrome: 0xd1d5db, energy: 0xfda4af, emissive: 0xe11d48,
+                cloth: 0x3b1219, ribbon: 0x9f1239, glyph: '#fb7185', rain: 0xfda4af
+            },
+            violet: {
+                name: 'Tím Bóng Đêm', darkTitan: 0x211936, slateChassis: 0x151024,
+                chrome: 0xe2e8f0, energy: 0xe879f9, emissive: 0xa21caf,
+                cloth: 0x422057, ribbon: 0x701a75, glyph: '#e879f9', rain: 0xd8b4fe
+            },
+            whitegold: {
+                name: 'Trắng Bạch Kim', darkTitan: 0xe2e8f0, slateChassis: 0xcbd5e1,
+                chrome: 0xf59e0b, energy: 0xfef08a, emissive: 0xf59e0b,
+                cloth: 0x78350f, ribbon: 0xb45309, glyph: '#fbbf24', rain: 0xfde68a
+            }
+        };
+
+        function applyVariant(key) {
+            const v = variants[key];
+            if (!v) return;
+            materials.darkTitan.color.setHex(v.darkTitan);
+            materials.slateChassis.color.setHex(v.slateChassis);
+            materials.chrome.color.setHex(v.chrome);
+            materials.energy.color.setHex(v.energy);
+            materials.energy.emissive.setHex(v.emissive);
+            materials.clothWrap.color.setHex(v.cloth);
+            materials.ribbon.color.setHex(v.ribbon);
+            glowFront.color.setHex(v.emissive);
+            glowRear.color.setHex(v.emissive);
+            rainMat.color.setHex(v.rain);
+
+            glyphMat.map.dispose();
+            glyphMat.map = createGlyphTexture(v.glyph);
+            glyphMat.needsUpdate = true;
+
+            document.getElementById('variant-name').textContent = v.name;
+            document.querySelectorAll('.swatch').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.variant === key);
+            });
+        }
+
+        let targetExplode = 0, currentExplode = 0, rainEnabled = true;
+
+        const explodeSlider = document.getElementById('explode-slider');
+        const explodeVal = document.getElementById('explode-val');
+        explodeSlider.addEventListener('input', e => {
+            targetExplode = e.target.value / 100;
+            explodeVal.textContent = `${e.target.value}%`;
+        });
+
+        const bloomSlider = document.getElementById('bloom-slider');
+        const bloomVal = document.getElementById('bloom-val');
+        bloomSlider.addEventListener('input', e => {
+            const val = (e.target.value / 100).toFixed(2);
+            bloomPass.strength = parseFloat(val);
+            bloomVal.textContent = val;
+        });
+
+        const btnAutoRotate = document.getElementById('btn-autorotate');
+        btnAutoRotate.addEventListener('click', () => {
+            controls.autoRotate = !controls.autoRotate;
+            btnAutoRotate.classList.toggle('active', controls.autoRotate);
+        });
+
+        const btnRain = document.getElementById('btn-rain');
+        btnRain.addEventListener('click', () => {
+            rainEnabled = !rainEnabled;
+            rainStreaks.visible = rainEnabled;
+            btnRain.classList.toggle('active', rainEnabled);
+        });
+
+        const btnWireframe = document.getElementById('btn-wireframe');
+        let wireframeMode = false;
+        btnWireframe.addEventListener('click', () => {
+            wireframeMode = !wireframeMode;
+            btnWireframe.classList.toggle('active', wireframeMode);
+            Object.values(materials).forEach(m => m.wireframe = wireframeMode);
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            camera.position.copy(defaultCamPos);
+            controls.target.copy(defaultTarget);
+            targetExplode = 0;
+            explodeSlider.value = 0;
+            explodeVal.textContent = '0%';
+            controls.update();
+        });
+
+        document.querySelectorAll('.swatch').forEach(btn => {
+            btn.addEventListener('click', () => applyVariant(btn.dataset.variant));
+        });
+
+        const mobileToggle = document.getElementById('mobile-panel-toggle');
+        const controlPanel = document.getElementById('control-panel');
+        let panelOpen = false;
+        mobileToggle.addEventListener('click', () => {
+            panelOpen = !panelOpen;
+            controlPanel.classList.toggle('opacity-0', !panelOpen);
+            controlPanel.classList.toggle('pointer-events-none', !panelOpen);
+            controlPanel.classList.toggle('opacity-100', panelOpen);
+            controlPanel.classList.toggle('pointer-events-auto', panelOpen);
+        });
+
+        /* =========================================================================
+           8. VÒNG LẶP RENDER 60FPS & RESIZE
+           ========================================================================= */
+        const clock = new THREE.Clock();
+        const fpsBadge = document.getElementById('fps-badge');
+        let frames = 0, lastFpsTime = performance.now();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+
+            // Nhịp thở ánh sáng lõi năng lượng
+            materials.energy.emissiveIntensity = 3.0 + Math.sin(t * 2.6) * 0.55;
+            gunRoot.position.y = 0.26 + Math.sin(t * 1.25) * 0.065;
+
+            // Tách chi tiết (Exploded View)
+            currentExplode += (targetExplode - currentExplode) * 0.1;
+            const ex = currentExplode;
+            parts.suppressor.position.set(-ex * 2.3, 0, 0);
+            parts.slide.position.set(0, ex * 1.35, 0);
+            parts.energyCore.position.set(0, ex * 0.55, ex * 0.85);
+            parts.glyph.position.set(0, 0, ex * 0.95);
+            parts.fin.position.set(-ex * 0.5, -ex * 1.25, 0);
+            parts.trigger.position.set(-ex * 0.15, -ex * 0.75, 0);
+            parts.grip.position.set(ex * 0.85, -ex * 0.35, 0);
+            parts.gripWrap.position.set(ex * 1.35, -ex * 0.55, ex * 0.65);
+            parts.pommel.position.set(ex * 1.5, -ex * 1.5, 0);
+
+            // Chuyển động mưa rơi xiên
+            if (rainEnabled) {
+                const pos = rainGeo.attributes.position.array;
+                for (let i = 0; i < rainCount; i++) {
+                    const sp = rainSpeeds[i];
+                    pos[i * 6] += sp * 0.22;
+                    pos[i * 6 + 1] -= sp;
+                    pos[i * 6 + 3] += sp * 0.22;
+                    pos[i * 6 + 4] -= sp;
+                    if (pos[i * 6 + 1] < -11) {
+                        const nx = (Math.random() - 0.5) * 32;
+                        const ny = 11;
+                        const len = 0.55 + Math.random() * 0.65;
+                        pos[i * 6] = nx;
+                        pos[i * 6 + 1] = ny;
+                        pos[i * 6 + 3] = nx + len * 0.22;
+                        pos[i * 6 + 4] = ny - len;
+                    }
+                }
+                rainGeo.attributes.position.needsUpdate = true;
+            }
+
+            controls.update();
+            composer.render();
+
+            frames++;
+            const now = performance.now();
+            if (now - lastFpsTime >= 1000) {
+                fpsBadge.textContent = `${frames} FPS`;
+                frames = 0;
+                lastFpsTime = now;
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+            bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
